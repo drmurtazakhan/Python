@@ -108,15 +108,17 @@ for flier in bp["fliers"]:
     flier.set_markeredgecolor(blue_stroke)
     flier.set_markeredgewidth(2.0)
 
+# Y-axis ticks every 10 units from 0 to 100
 ax.set_ylim(0, 100)
 ax.set_xlim(0.45, 3.55)
-ax.set_yticks([0, 50, 100])
+ax.set_yticks(np.arange(0, 101, 10))
 ax.set_xticks(positions)
 ax.set_xticklabels(["A", "B", "C"], fontsize=12, color="#4b5563")
-ax.tick_params(axis="y", labelsize=11.5, colors="#4b5563", length=0, pad=8)
+ax.tick_params(axis="y", labelsize=10.5, colors="#4b5563", length=4, color="#cbd5e1", pad=6)
 ax.tick_params(axis="x", length=0, pad=10)
 
-ax.yaxis.grid(True, linestyle="-", linewidth=0.8, color="#e5e7eb", zorder=0)
+# Light grid across y (and subtle vertical alignment lines)
+ax.grid(True, which="major", axis="both", linestyle="--", linewidth=0.7, color="#e5e7eb", zorder=0)
 ax.set_axisbelow(True)
 
 ax.spines["top"].set_visible(False)
