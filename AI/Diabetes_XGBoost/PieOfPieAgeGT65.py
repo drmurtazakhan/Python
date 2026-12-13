@@ -15,29 +15,28 @@ ax1 = fig.add_subplot(121)
 ax2 = fig.add_subplot(122)
 fig.subplots_adjust(wspace=0)
 
-# large pie chart parameters
-ratios = [0.1743, 0.8256]
+# large pie chart parameters (Age>65 exploded on the right)
+ratios = [0.1743, 0.8257]
 labels = ['Age>65', 'Age<=65']
-explode = [0.0, 0.1]
+explode = [0.1, 0.0]
 # rotate so that first wedge is split by the x-axis
 angle = -180 * ratios[0]
 ax1.pie(ratios, autopct='%1.1f%%', startangle=angle,
         colors=['yellow', 'olive'],
         labels=labels, explode=explode)
 
-# small pie chart parameters
+# small pie chart parameters (Diabetes vs No Diabetes for Age>65)
 ratios = [0.7956, 0.2044]
 labels = ['No Diabetes', 'Diabetes']
 width = .2
 
-angle = 90 * ratios[0]
+angle = 45 * ratios[0]
 ax2.pie(ratios, autopct='%1.1f%%', startangle=angle,
         labels=labels, radius=0.5, textprops={'size': 'smaller'},
-        colors=['deepskyblue', 'violet'] 
-        )
+        colors=['deepskyblue', 'violet'])
 
-ax1.set_title('Age of Partcipants')
-ax2.set_title('Diabets  (Age>65)')
+ax1.set_title('Age of Participants')
+ax2.set_title('Diabetes (Age>65)')
 
 # use ConnectionPatch to draw lines between the two plots
 # get the wedge data
@@ -62,4 +61,5 @@ con.set_color([0, 0, 0])
 ax2.add_artist(con)
 con.set_linewidth(2)
 
+plt.savefig('PieOfPieAgeGT65.png', dpi=300, bbox_inches='tight')
 plt.show()

@@ -1,0 +1,183 @@
+............. df.head() .............
+   gender   age  hypertension  ...  HbA1c_level blood_glucose_level  diabetes
+0  Female  80.0             0  ...          6.6                 140         0
+1  Female  54.0             0  ...          6.6                  80         0
+2    Male  28.0             0  ...          5.7                 158         0
+3  Female  36.0             0  ...          5.0                 155         0
+4    Male  76.0             1  ...          4.8                 155         0
+
+[5 rows x 9 columns]
+............. df.info() .............
+<class 'pandas.DataFrame'>
+RangeIndex: 100000 entries, 0 to 99999
+Data columns (total 9 columns):
+ #   Column               Non-Null Count   Dtype  
+---  ------               --------------   -----  
+ 0   gender               100000 non-null  str    
+ 1   age                  100000 non-null  float64
+ 2   hypertension         100000 non-null  int64  
+ 3   heart_disease        100000 non-null  int64  
+ 4   smoking_history      100000 non-null  str    
+ 5   bmi                  100000 non-null  float64
+ 6   HbA1c_level          100000 non-null  float64
+ 7   blood_glucose_level  100000 non-null  int64  
+ 8   diabetes             100000 non-null  int64  
+dtypes: float64(3), int64(4), str(2)
+memory usage: 6.9 MB
+--------------------------------------------
+Number Of Samples:  100000
+Number Of Features:  9
+............. Null Count .............
+gender                 0
+age                    0
+hypertension           0
+heart_disease          0
+smoking_history        0
+bmi                    0
+HbA1c_level            0
+blood_glucose_level    0
+diabetes               0
+dtype: int64
+............. describe().T (descriptive statistics) .............
+                 age  hypertension  heart_disease            bmi  \
+count  100000.000000  100000.00000  100000.000000  100000.000000   
+mean       41.885856       0.07485       0.039420      27.320767   
+std        22.516840       0.26315       0.194593       6.636783   
+min         0.080000       0.00000       0.000000      10.010000   
+25%        24.000000       0.00000       0.000000      23.630000   
+50%        43.000000       0.00000       0.000000      27.320000   
+75%        60.000000       0.00000       0.000000      29.580000   
+max        80.000000       1.00000       1.000000      95.690000   
+
+         HbA1c_level  blood_glucose_level       diabetes  
+count  100000.000000        100000.000000  100000.000000  
+mean        5.527507           138.058060       0.085000  
+std         1.070672            40.708136       0.278883  
+min         3.500000            80.000000       0.000000  
+25%         4.800000           100.000000       0.000000  
+50%         5.800000           140.000000       0.000000  
+75%         6.200000           159.000000       0.000000  
+max         9.000000           300.000000       1.000000  
+............. unique values of each attribute .............
+                column     type  unique value
+0               gender      str             3
+1                  age  float64           102
+2         hypertension    int64             2
+3        heart_disease    int64             2
+4      smoking_history      str             6
+5                  bmi  float64          4247
+6          HbA1c_level  float64            18
+7  blood_glucose_level    int64            18
+8             diabetes    int64             2
+--------------------------------------------
+  diabetes  Count
+0        0  91500
+1        1   8500
+--------------------------------------------
+              BMI  Count  PercentOfAll
+0          Normal  30713        30.713
+1      Overweight  45751        45.751
+2           Obese  18915        18.915
+3  Morbidly-Obese   4621         4.621
+--------------------------------------------
+Number Of Samples with no Diabetes and High Glucose are 6953
+Number Of Samples age less than or equal 65 are 82566 (82.57% of 100000)
+Number Of Samples age less than or equal 65 with Diabetes are 4936 (5.98% of 82566)
+Number Of Samples age above 65 are 17434 (17.43% of 100000)
+Number Of Samples age above 65 with Diabetes are 3564 (20.44% of 17434)
+--------------------------------------------
+
+ 
+Important
+Figures are displayed in the Plots pane by default. To make them also appear inline in the console, you need to uncheck "Mute inline plotting" under the options menu of Plots.
+    Gender  Count
+0  Female  58552
+1    Male  41430
+2   Other     18
+--------------------------------------------
+  Smoking History  Count
+0         No Info  35816
+1           never  35095
+2          former   9352
+3         current   9286
+4     not current   6447
+5            ever   4004
+--------------------------------------------
+Train samples: 70000, Validation samples: 10000, Test samples: 20000
+............. X_train.head(): Categorical encoding completed .............
+       gender  smoking_history
+49955     1.0              0.0
+80943     0.0              0.0
+3185      0.0              4.0
+72941     1.0              4.0
+65664     0.0              4.0
+--------------------------------------------
+[0]	validation_0-error:0.02810
+[10]	validation_0-error:0.11730
+[20]	validation_0-error:0.12850
+[30]	validation_0-error:0.12810
+[40]	validation_0-error:0.11950
+[50]	validation_0-error:0.12060
+[60]	validation_0-error:0.10470
+[70]	validation_0-error:0.10430
+[80]	validation_0-error:0.10030
+[90]	validation_0-error:0.09930
+[100]	validation_0-error:0.09730
+[110]	validation_0-error:0.09580
+[120]	validation_0-error:0.09550
+[130]	validation_0-error:0.09530
+[140]	validation_0-error:0.09440
+[150]	validation_0-error:0.09420
+[160]	validation_0-error:0.09420
+[170]	validation_0-error:0.09430
+[180]	validation_0-error:0.09360
+[190]	validation_0-error:0.09380
+[200]	validation_0-error:0.09390
+[210]	validation_0-error:0.09350
+[220]	validation_0-error:0.09350
+[230]	validation_0-error:0.09310
+[240]	validation_0-error:0.09340
+[250]	validation_0-error:0.09300
+[260]	validation_0-error:0.09300
+[270]	validation_0-error:0.09330
+[280]	validation_0-error:0.09350
+[290]	validation_0-error:0.09370
+[300]	validation_0-error:0.09380
+[310]	validation_0-error:0.09330
+[320]	validation_0-error:0.09350
+[330]	validation_0-error:0.09310
+[340]	validation_0-error:0.09330
+[350]	validation_0-error:0.09320
+[360]	validation_0-error:0.09310
+[370]	validation_0-error:0.09330
+[380]	validation_0-error:0.09340
+[390]	validation_0-error:0.09360
+[399]	validation_0-error:0.09310
+--------------------------------------------
+
+............. Summary Table for LaTeX (Unseen Test Set N=20,000) .............
+                   Metric  Baseline  Cost-Sensitive  Absolute Change
+             Accuracy (%)   97.1200         90.7600          -6.3600
+      Precision (Class 1)    0.9795          0.4770          -0.5025
+         Recall (Class 1)    0.6759          0.9047           0.2288
+       F1-Score (Class 1)    0.7999          0.6247          -0.1752
+                  ROC-AUC    0.9772          0.9774           0.0002
+False Negatives (N=1,700)  551.0000        162.0000        -389.0000
+
+............. Confusion Matrix (Cost-Sensitive) .............
+[[16614  1686]
+ [  162  1538]]
+
+............. Classification Report (Cost-Sensitive) .............
+              precision    recall  f1-score   support
+
+           0     0.9903    0.9079    0.9473     18300
+           1     0.4770    0.9047    0.6247      1700
+
+    accuracy                         0.9076     20000
+   macro avg     0.7337    0.9063    0.7860     20000
+weighted avg     0.9467    0.9076    0.9199     20000
+
+--------------------------------------------
+<Figure size 1440x864 with 0 Axes>
+------  THE END   ----------

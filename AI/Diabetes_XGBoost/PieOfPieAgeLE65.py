@@ -33,11 +33,10 @@ width = .2
 angle = 45 * ratios[0]
 ax2.pie(ratios, autopct='%1.1f%%', startangle=angle,
         labels=labels, radius=0.5, textprops={'size': 'smaller'},
-        colors=['deepskyblue', 'violet'] 
-        )
+        colors=['deepskyblue', 'violet'])
 
-ax1.set_title('Age of Partcipants')
-ax2.set_title('Diabets (Age<=65)')
+ax1.set_title('Age of Participants')
+ax2.set_title('Diabetes (Age<=65)')
 
 # use ConnectionPatch to draw lines between the two plots
 # get the wedge data
@@ -62,4 +61,5 @@ con.set_color([0, 0, 0])
 ax2.add_artist(con)
 con.set_linewidth(2)
 
+plt.savefig('PieOfPieAgeLE65.png', dpi=300, bbox_inches='tight')
 plt.show()
