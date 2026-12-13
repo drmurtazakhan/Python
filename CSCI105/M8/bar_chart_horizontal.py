@@ -9,8 +9,8 @@ languages = ["C++", "Java", "JavaScript", "Python"]
 percentages = [22, 35, 62, 68]
 y_pos = np.arange(len(languages))
 
-fig, ax = plt.subplots(figsize=(5.8, 4.8), facecolor="white")
-fig.subplots_adjust(left=0.24, right=0.95, top=0.78, bottom=0.18)
+fig, ax = plt.subplots(figsize=(6.2, 4.8), facecolor="white")
+fig.subplots_adjust(left=0.28, right=0.95, top=0.78, bottom=0.18)
 
 bar_height = 0.56
 bar_color = "#16a86c"
@@ -74,14 +74,14 @@ ax.spines["bottom"].set_linewidth(1.2)
 # Title and axis labels
 fig.suptitle(
     "Bar graph (horizontal)",
-    x=0.55,
+    x=0.56,
     y=0.93,
     fontsize=15.5,
     fontweight="bold",
     color="#111827",
 )
 ax.text(
-    -0.23,
+    -0.34,
     0.5,
     "Language",
     transform=ax.transAxes,
