@@ -1,23 +1,16 @@
-# Diabetes_v7.py
+# stroke_xgboost_analysis.py
+# Modular Exploratory Data Analysis (EDA) and Cost-Sensitive XGBoost Pipeline
+# for Stroke Prediction on stroke-data.csv (5,110 records, binary target: stroke).
+
 import os
-import matplotlib.pyplot as plt
-
-# 1. Clear the console
-os.system('cls' if os.name == 'nt' else 'clear')
-
-# 2. Close all open plot windows
-plt.close('all')
-
-# 3. Clear workspace variables
-for name in list(globals()):
-    if not name.startswith('_'):
-        del globals()[name]
-
-import matplotlib.pyplot as plt
+import warnings
 import numpy as np
 import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
 import xgboost as xgb
 from xgboost import XGBClassifier
+
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import OrdinalEncoder
 from sklearn.metrics import (
@@ -26,348 +19,474 @@ from sklearn.metrics import (
     roc_auc_score,
     roc_curve,
     auc,
+    average_precision_score,
+    precision_recall_curve,
     accuracy_score,
     precision_score,
     recall_score,
     f1_score
 )
 
-import seaborn as sns
-import warnings
+# Suppress non-critical runtime/convergence warnings for cleaner console output
 warnings.filterwarnings("ignore")
 
-df = pd.read_csv(r'J:\Python\AI\Diabetes_XGBoost\diabetes_prediction_dataset.csv')
 
-print("............. df.head() .............")
-print(df.head())
-print("............. df.info() .............")
-df.info()
-print("--------------------------------------------")
+# ==============================================================================
+# MODULE 1: CONFIGURATION & ENVIRONMENT SETUP
+# ==============================================================================
+def configure_environment():
+    """
+    Sets up file paths, modeling hyperparameters, and clean plotting defaults
+    in one central place so settings stay consistent across the entire script.
+    """
+    config = {
+        # Update this path to match your local folder if running outside the current directory
+        "data_path": "stroke-data.csv",
+        # CSV export path to keep manuscript numbers synchronized with script output
+        "metrics_csv_path": "stroke_metrics_summary.csv",
+        # Reproducibility seed for train/validation/test splits and model training
+        "random_state": 6,
+        # Moderate weight tested alongside baseline (1.0) and full imbalance weight (~19.52)
+        "moderate_weight": 5.0,
+        # XGBoost tree and learning parameters
+        "n_estimators": 400,          # Maximum number of boosting trees to build
+        "max_depth": 3,               # Shallow depth (3) to limit overfitting on ~5,110 rows
+        "learning_rate": 0.1,         # Step shrinkage applied to each tree's contribution
+        "eval_metric": "error",       # Classification error rate monitored on validation set
+        "dpi": 300,                   # High resolution (300 DPI) suitable for journal figures
+    }
 
-samples, features = df.shape
-print('Number Of Samples: ', samples)
-print('Number Of Features: ', features)
-print("............. Null Count .............")
+    # Apply consistent visual styling across matplotlib/seaborn charts
+    plt.style.use("fivethirtyeight")
+    pd.set_option("display.max_columns", None)
+    pd.set_option("display.width", 140)
+    return config
 
-# Preprocessing and Cleaning Data (check null values of each column)
-print(df.isnull().sum())
 
-# Generate descriptive statistics
-print("............. describe().T (descriptive statistics) .............")
-pd.set_option('display.max_columns', None)
-print(df.describe())
-print("............. unique values of each attribute .............")
-d = []
-u = []
-t = []
-for col in df:
-    d.append(col)
-    u.append(df[col].nunique())
-    t.append(df[col].dtype)
-print(pd.DataFrame({'column': d, 'type': t, 'unique value': u}))
-print("--------------------------------------------")
+# ==============================================================================
+# MODULE 2: DATA LOADING & EDA SUMMARIES
+# ==============================================================================
+def load_and_inspect_data(data_path):
+    """
+    Loads stroke-data.csv and prints dataset structure, missing values,
+    descriptive statistics, and key subgroup distributions (target, BMI missingness,
+    age > 65, and categorical breakdowns).
+    """
+    df = pd.read_csv(data_path)
+    total_samples, total_features = df.shape
 
-# Diabetes Statistics (exact label-to-count alignment)
-diabetes_counts = df['diabetes'].value_counts().sort_index()
-labelsDiabetes = [str(idx) for idx in diabetes_counts.index]
-valuesDiabetes = diabetes_counts.values
-dfDiabetes = pd.DataFrame({"diabetes": labelsDiabetes, "Count": valuesDiabetes})
-print(dfDiabetes)
-print("--------------------------------------------")
+    print("\n================ 1. DATASET OVERVIEW ================")
+    print(f"Total Samples: {total_samples} | Total Columns: {total_features}")
+    print("\nFirst 5 rows:")
+    print(df.head())
 
-# Diabetes & BMI
-count_bmi_normal = len(df[(df.bmi < 25)])
-percent_count_bmi_normal = (count_bmi_normal / samples) * 100
+    print("\nData types and non-null counts:")
+    df.info()
 
-count_bmi_overweight = len(df[(df.bmi >= 25) & (df.bmi < 30)])
-percent_count_bmi_overweight = (count_bmi_overweight / samples) * 100
+    print("\nMissing values per column:")
+    print(df.isnull().sum())
 
-count_bmi_obese = len(df[(df.bmi >= 30) & (df.bmi < 40)])
-percent_count_bmi_obese = (count_bmi_obese / samples) * 100
+    print("\nDescriptive statistics (numerical columns):")
+    print(df.describe().T)
 
-count_bmi_morbidlyObese = len(df[(df.bmi >= 40)])
-percent_count_bmi_morbidlyObese = (count_bmi_morbidlyObese / samples) * 100
+    # Target variable ('stroke') counts and percentages
+    stroke_counts = df["stroke"].value_counts().sort_index()
+    df_stroke = pd.DataFrame({
+        "stroke": stroke_counts.index.astype(str),
+        "count": stroke_counts.values,
+        "percent": np.round((stroke_counts.values / total_samples) * 100, 2)
+    })
+    print("\nTarget ('stroke') distribution:")
+    print(df_stroke.to_string(index=False))
 
-labelsBMI = ['Normal', 'Overweight', 'Obese', 'Morbidly-Obese']
-valuesBMI = [count_bmi_normal, count_bmi_overweight, count_bmi_obese, count_bmi_morbidlyObese]
-percent_valuesBMI = [
-    percent_count_bmi_normal,
-    percent_count_bmi_overweight,
-    percent_count_bmi_obese,
-    percent_count_bmi_morbidlyObese
-]
+    # Compare stroke prevalence when BMI is present vs. missing (NaN)
+    bmi_missing_summary = (
+        df.groupby(df["bmi"].isna(), dropna=False)["stroke"]
+        .agg(
+            total_rows="count",
+            stroke_cases="sum",
+            stroke_rate_pct=lambda s: round(s.mean() * 100, 2)
+        )
+        .reset_index()
+        .rename(columns={"bmi": "bmi_is_missing"})
+    )
+    print("\nStroke rate by BMI missingness:")
+    print(bmi_missing_summary.to_string(index=False))
 
-dfBMI_4Types = pd.DataFrame({"BMI": labelsBMI, "Count": valuesBMI, "PercentOfAll": percent_valuesBMI})
-print(dfBMI_4Types)
-print("--------------------------------------------")
+    # Age threshold (> 65 vs. <= 65) stroke breakdown
+    for label, mask in [
+        ("Age <= 65", df["age"] <= 65),
+        ("Age > 65", df["age"] > 65)
+    ]:
+        sub = df[mask]
+        sub_pos = int((sub["stroke"] == 1).sum())
+        sub_pct_all = (len(sub) / total_samples) * 100
+        sub_pct_stroke = (sub_pos / len(sub) * 100) if len(sub) > 0 else 0.0
+        print(
+            f"{label}: {len(sub)} / {total_samples} ({sub_pct_all:.2f}%) | "
+            f"Stroke cases: {sub_pos} ({sub_pct_stroke:.2f}% within group)"
+        )
 
-# Diabetes & blood_glucose_level
-count_HighGlucose_NoDiabetes = len(df[(df.blood_glucose_level > 180) & (df.diabetes == 0)])
-print('Number Of Samples with no Diabetes and High Glucose are', count_HighGlucose_NoDiabetes)
+    # Categorical column counts and stroke rates
+    cat_cols = ["gender", "hypertension", "heart_disease", "ever_married", "work_type", "Residence_type", "smoking_status"]
+    for col in cat_cols:
+        summary = (
+            df.groupby(col, dropna=False)["stroke"]
+            .agg(
+                count="count",
+                pct_of_data=lambda s: round(len(s) / total_samples * 100, 2),
+                stroke_cases="sum",
+                stroke_rate_pct=lambda s: round(s.mean() * 100, 2)
+            )
+            .reset_index()
+        )
+        print(f"\nBreakdown for '{col}':")
+        print(summary.to_string(index=False))
 
-# Diabetes & Age <= 65
-count_AgeEqOrLess65 = len(df[(df.age <= 65)])
-percent_count_AgeEqOrLess65 = (count_AgeEqOrLess65 / samples) * 100
-print("Number Of Samples age less than or equal 65 are %.0f (%.2f%% of %.0f)" % (
-    count_AgeEqOrLess65, percent_count_AgeEqOrLess65, samples
-))
+    return df
 
-count_AgeEqOrLess65_Diabetes = len(df[(df.age <= 65) & (df.diabetes == 1)])
-percent_AgeEqOrLess65_Diabetes = (count_AgeEqOrLess65_Diabetes / count_AgeEqOrLess65) * 100
-print("Number Of Samples age less than or equal 65 with Diabetes are %.0f (%.2f%% of %.0f)" % (
-    count_AgeEqOrLess65_Diabetes, percent_AgeEqOrLess65_Diabetes, count_AgeEqOrLess65
-))
 
-# Diabetes & Age > 65
-count_AgeAbove65 = len(df[(df.age > 65)])
-percent_count_AgeAbove65 = (count_AgeAbove65 / samples) * 100
-print("Number Of Samples age above 65 are %.0f (%.2f%% of %.0f)" % (
-    count_AgeAbove65, percent_count_AgeAbove65, samples
-))
+def generate_eda_figures(df, dpi=300):
+    """
+    Generates and saves high-resolution EDA plots:
+    - stroke_distribution_target.png (bar + pie chart of stroke target)
+    - stroke_distribution_categoricals.png (key categorical counts)
+    - stroke_density_numericals_10bins.png (10-bin density histograms + KDE for continuous variables)
+    """
+    # 1. Target distribution (bar + pie)
+    stroke_counts = df["stroke"].value_counts().sort_index()
+    fig, axes = plt.subplots(1, 2, figsize=(10, 5))
+    sns.barplot(x=stroke_counts.index.astype(str), y=stroke_counts.values, ax=axes[0], palette="Blues_d")
+    axes[0].set_title("Stroke Count (0 = No, 1 = Yes)")
+    axes[0].set_xlabel("stroke")
+    axes[0].set_ylabel("Count")
 
-count_AgeAbove65Diabetes = len(df[(df.age > 65) & (df.diabetes == 1)])
-percent_AgeAbove65Diabetes = (count_AgeAbove65Diabetes / count_AgeAbove65) * 100
-print("Number Of Samples age above 65 with Diabetes are %.0f (%.2f%% of %.0f)" % (
-    count_AgeAbove65Diabetes, percent_AgeAbove65Diabetes, count_AgeAbove65
-))
+    axes[1].pie(
+        stroke_counts.values,
+        labels=[f"No Stroke ({idx})" if idx == 0 else f"Stroke ({idx})" for idx in stroke_counts.index],
+        autopct="%1.2f%%",
+        startangle=90
+    )
+    axes[1].set_title("Stroke Proportion (%)")
+    plt.tight_layout()
+    plt.savefig("stroke_distribution_target.png", dpi=dpi)
+    plt.close(fig)
 
-print("--------------------------------------------")
-plt.style.use('fivethirtyeight')
-plt.figure(figsize=(10, 6))
-plt.subplot(1, 2, 1)
-sns.countplot(x='diabetes', data=df, order=diabetes_counts.index)
-plt.subplot(1, 2, 2)
-plt.pie(valuesDiabetes, labels=labelsDiabetes, autopct='%1.2f%%')
-plt.tight_layout()
-plt.savefig('distribution_diabetes.png', dpi=300)
-plt.show(block=False)
+    # 2. Key categorical distributions (smoking_status and work_type)
+    fig, axes = plt.subplots(1, 2, figsize=(12, 5))
+    smoking_counts = df["smoking_status"].value_counts()
+    sns.barplot(x=smoking_counts.index, y=smoking_counts.values, ax=axes[0], palette="viridis")
+    axes[0].set_title("Smoking Status Distribution")
+    axes[0].set_xlabel("smoking_status")
+    axes[0].set_ylabel("Count")
+    axes[0].tick_params(axis="x", rotation=25)
 
-# Gender Statistics (fixed label-to-count alignment)
-gender_counts = df['gender'].value_counts()
-labelsGender = gender_counts.index.tolist()
-valuesGender = gender_counts.values
+    work_counts = df["work_type"].value_counts()
+    sns.barplot(x=work_counts.index, y=work_counts.values, ax=axes[1], palette="magma")
+    axes[1].set_title("Work Type Distribution")
+    axes[1].set_xlabel("work_type")
+    axes[1].set_ylabel("Count")
+    axes[1].tick_params(axis="x", rotation=25)
+    plt.tight_layout()
+    plt.savefig("stroke_distribution_categoricals.png", dpi=dpi)
+    plt.close(fig)
 
-dfGender = pd.DataFrame({"Gender": labelsGender, "Count": valuesGender})
-print(dfGender)
-print("--------------------------------------------")
-plt.figure(figsize=(10, 6))
-plt.subplot(1, 2, 1)
-sns.countplot(x='gender', data=df, order=labelsGender)
-plt.subplot(1, 2, 2)
-plt.pie(valuesGender, labels=labelsGender, autopct='%1.2f%%')
-plt.tight_layout()
-plt.savefig('distribution_gender.png', dpi=300)
-plt.show(block=False)
+    # 3. 10-bin density histograms with KDE for continuous numerical attributes
+    num_cols = ["age", "avg_glucose_level", "bmi"]
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5))
+    for ax, col in zip(axes, num_cols):
+        series = df[col].dropna()
+        bin_edges = np.linspace(series.min(), series.max(), 11)  # 10 bins => 11 edges
+        sns.histplot(
+            series,
+            bins=bin_edges,
+            kde=True,
+            stat="density",
+            color="skyblue",
+            edgecolor="black",
+            linewidth=1.1,
+            line_kws={"color": "darkorange", "linewidth": 2.0},
+            ax=ax
+        )
+        ax.set_xticks(bin_edges)
+        ax.set_xticklabels([f"{val:.1f}" if col == "bmi" else f"{val:.0f}" for val in bin_edges], rotation=35, fontsize=9)
+        ax.set_title(f"{col} (10 Bins)")
+        ax.set_xlabel(col)
+        ax.set_ylabel("Density")
+    plt.tight_layout()
+    plt.savefig("stroke_density_numericals_10bins.png", dpi=dpi)
+    plt.close(fig)
 
-# Smoking Statistics (fixed label-to-count alignment)
-smoking_counts = df['smoking_history'].value_counts()
-labelsSmoking = smoking_counts.index.tolist()
-valuesSmoking = smoking_counts.values
 
-dfSmoking = pd.DataFrame({"Smoking History": labelsSmoking, "Count": valuesSmoking})
-print(dfSmoking)
-print("--------------------------------------------")
-plt.style.use('fivethirtyeight')
-plt.figure(figsize=(10, 6))
-plt.subplot(1, 2, 1)
-sns.countplot(x='smoking_history', data=df, order=labelsSmoking)
-plt.xticks(rotation=30)
+# ==============================================================================
+# MODULE 3: LEAK-FREE PREPROCESSING & STRATIFIED SPLIT
+# ==============================================================================
+def preprocess_and_split(df, random_state=6):
+    """
+    1. Drops 'id' so the model cannot memorize record IDs.
+    2. Creates 'bmi_missing' (0/1) binary indicator before imputation.
+    3. Splits data into 70% Train, 10% Validation, and 20% Test sets using stratification.
+    4. Imputes missing 'bmi' using the training-set median ONLY (prevents data leakage).
+    5. Encodes categorical columns via OrdinalEncoder fitted ONLY on X_train.
+    """
+    data = df.copy()
 
-plt.subplot(1, 2, 2)
-plt.pie(valuesSmoking, labels=labelsSmoking, autopct='%1.1f%%')
-plt.tight_layout()
-plt.savefig('distribution_smoking.png', dpi=300)
-plt.show(block=False)
+    # Drop identifier column
+    if "id" in data.columns:
+        data = data.drop(columns=["id"])
 
-# Plot Age, BMI, Blood Glucose, and HbA1c Statistics with Exactly 10 Bins & Explicit Ticks
-numerical = ['age', 'bmi', 'blood_glucose_level', 'HbA1c_level']
-AggregateStat = "density"
+    # Binary indicator capturing whether BMI was originally missing (1) or observed (0)
+    data["bmi_missing"] = data["bmi"].isna().astype(int)
 
-for col in numerical:
-    plt.figure(figsize=(10, 6))
+    # Separate predictors (X) and binary target (y)
+    X = data.drop(columns=["stroke"])
+    y = data["stroke"].astype(int)
 
-    if col == 'age':
-        bin_edges = np.linspace(0, 80, 11)
-    else:
-        min_val = df[col].min()
-        max_val = df[col].max()
-        bin_edges = np.linspace(min_val, max_val, 11)
-
-    ax = sns.histplot(
-        df[col],
-        kde=True,
-        bins=bin_edges,
-        stat=AggregateStat,
-        color='skyblue',
-        edgecolor='black',
-        linewidth=1.2,
-        line_kws={'color': 'darkorange', 'linewidth': 2.5}
+    # Step A: Hold out 20% untouched test set (~1,022 rows; ~50 positive cases)
+    X_temp, X_test, y_temp, y_test = train_test_split(
+        X, y,
+        test_size=0.20,
+        random_state=random_state,
+        stratify=y
     )
 
-    tick_labels = [f"{int(val)}" for val in bin_edges]
-    plt.xticks(bin_edges, tick_labels, rotation=35, fontsize=10)
+    # Step B: Split remaining 80% into 70% train (~3,577 rows) and 10% validation (~511 rows)
+    # Note: 0.125 of 0.80 equals 0.10 of the full dataset
+    X_train, X_val, y_train, y_val = train_test_split(
+        X_temp, y_temp,
+        test_size=0.125,
+        random_state=random_state,
+        stratify=y_temp
+    )
 
-    plt.title(f'Density Distribution of {col.replace("_", " ").title()} (10 Bins)', fontsize=14)
-    plt.xlabel(col, fontsize=12)
-    plt.ylabel('Density', fontsize=12)
-    plt.tight_layout()
-    plt.savefig(f'Density_Distribution_{col}_TenBins.png', dpi=300)
-    plt.show(block=False)
+    # Fit median BMI strictly on X_train to prevent leakage into validation/test
+    bmi_median_train = X_train["bmi"].median()
+    for split_df in (X_train, X_val, X_test):
+        split_df["bmi"] = split_df["bmi"].fillna(bmi_median_train)
 
-# Separate features and target
-X = df.drop("diabetes", axis=1)
-y = df["diabetes"]
+    # Fit OrdinalEncoder strictly on X_train; handle_unknown avoids errors on unseen rare values
+    cat_cols = ["gender", "ever_married", "work_type", "Residence_type", "smoking_status"]
+    encoder = OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
+    X_train[cat_cols] = encoder.fit_transform(X_train[cat_cols])
+    X_val[cat_cols] = encoder.transform(X_val[cat_cols])
+    X_test[cat_cols] = encoder.transform(X_test[cat_cols])
 
-# 1. Hold out 20% as a completely untouched Test set (20,000 samples)
-X_temp, X_test, y_temp, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=6, stratify=y
-)
+    print("\n================ 2. SPLIT & PREPROCESSING SUMMARY ================")
+    print(f"Train set:      {len(X_train)} rows (stroke=1: {int(y_train.sum())})")
+    print(f"Validation set: {len(X_val)} rows (stroke=1: {int(y_val.sum())})")
+    print(f"Test set:       {len(X_test)} rows (stroke=1: {int(y_test.sum())})")
+    print(f"Training median BMI used for imputation: {bmi_median_train:.2f}")
 
-# 2. Split the remaining 80% into 70% Train (70,000) and 10% Validation (10,000)
-X_train, X_val, y_train, y_val = train_test_split(
-    X_temp, y_temp, test_size=0.125, random_state=6, stratify=y_temp
-)
+    return X_train, X_val, X_test, y_train, y_val, y_test
 
-print(f"Train samples: {len(X_train)}, Validation samples: {len(X_val)}, Test samples: {len(X_test)}")
-
-# Categorical encoding strictly after split (prevents data leakage)
-cat_cols = ["gender", "smoking_history"]
-enc = OrdinalEncoder(handle_unknown='use_encoded_value', unknown_value=-1)
-
-X_train[cat_cols] = enc.fit_transform(X_train[cat_cols])
-X_val[cat_cols] = enc.transform(X_val[cat_cols])
-X_test[cat_cols] = enc.transform(X_test[cat_cols])
-
-print("............. X_train.head(): Categorical encoding completed .............")
-print(X_train[cat_cols].head())
-print("--------------------------------------------")
 
 # ==============================================================================
-# PART A: Baseline XGBoost (scale_pos_weight = 1) for Table Comparison
+# MODULE 4: MODEL TRAINING, IMBALANCE COMPARISON & CSV EXPORT
 # ==============================================================================
-baseline_model = XGBClassifier(
-    n_estimators=400,
-    eval_metric='error',
-    max_depth=3,
-    learning_rate=0.1,
-    scale_pos_weight=1,
-    random_state=6
-)
-baseline_model.fit(X_train, y_train, verbose=False)
+def train_and_evaluate_models(X_train, X_val, X_test, y_train, y_val, y_test, config):
+    """
+    Trains XGBoost classifiers across three class-weight settings:
+      1. Baseline (scale_pos_weight = 1.0)
+      2. Moderate weight (scale_pos_weight = config['moderate_weight'], e.g., 5.0)
+      3. Full imbalance ratio (negatives / positives computed from y_train, ~19.56)
 
-y_pred_base = baseline_model.predict(X_test)
-y_proba_base = baseline_model.predict_proba(X_test)[:, 1]
-cm_base = confusion_matrix(y_test, y_pred_base)
+    Evaluates on the untouched test set (X_test, y_test), prints a formatted
+    comparison table, exports metrics to CSV, and returns trained models + predictions.
+    """
+    neg_train = int((y_train == 0).sum())
+    pos_train = int((y_train == 1).sum())
+    full_imbalance_weight = round(neg_train / pos_train, 4)
 
-# ==============================================================================
-# PART B: Cost-Sensitive XGBoost (scale_pos_weight = 10.76)
-# ==============================================================================
-model = XGBClassifier(
-    n_estimators=400,
-    eval_metric='error',
-    max_depth=3,
-    learning_rate=0.1,
-    scale_pos_weight=10.76,
-    random_state=6
-)
-
-# Monitored strictly on Validation set (X_test remains completely unseen)
-model.fit(
-    X_train, y_train,
-    eval_set=[(X_val, y_val)],
-    verbose=10,
-)
-print("--------------------------------------------")
-
-# Final evaluation on unseen Test set
-y_pred = model.predict(X_test)
-y_proba = model.predict_proba(X_test)[:, 1]
-cm = confusion_matrix(y_test, y_pred)
-
-print("\n............. Summary Table for LaTeX (Unseen Test Set N=20,000) .............")
-metrics_summary = pd.DataFrame({
-    "Metric": [
-        "Accuracy (%)",
-        "Precision (Class 1)",
-        "Recall (Class 1)",
-        "F1-Score (Class 1)",
-        "ROC-AUC",
-        "False Negatives (N=1,700)"
-    ],
-    "Baseline": [
-        round(accuracy_score(y_test, y_pred_base) * 100, 2),
-        round(precision_score(y_test, y_pred_base), 4),
-        round(recall_score(y_test, y_pred_base), 4),
-        round(f1_score(y_test, y_pred_base), 4),
-        round(roc_auc_score(y_test, y_proba_base), 4),
-        int(cm_base[1, 0])
-    ],
-    "Cost-Sensitive": [
-        round(accuracy_score(y_test, y_pred) * 100, 2),
-        round(precision_score(y_test, y_pred), 4),
-        round(recall_score(y_test, y_pred), 4),
-        round(f1_score(y_test, y_pred), 4),
-        round(roc_auc_score(y_test, y_proba), 4),
-        int(cm[1, 0])
+    weight_configs = [
+        ("Baseline (w=1.0)", 1.0),
+        (f"Moderate (w={config['moderate_weight']})", float(config["moderate_weight"])),
+        (f"Full Ratio (w={round(full_imbalance_weight, 2)})", full_imbalance_weight),
     ]
-})
-metrics_summary["Absolute Change"] = metrics_summary["Cost-Sensitive"] - metrics_summary["Baseline"]
-print(metrics_summary.to_string(index=False))
 
-print("\n............. Confusion Matrix (Cost-Sensitive) .............")
-print(cm)
+    trained_models = {}
+    test_outputs = {}
+    summary_rows = []
 
-print("\n............. Classification Report (Cost-Sensitive) .............")
-print(classification_report(y_test, y_pred, digits=4))
-print("--------------------------------------------")
+    print("\n================ 3. MODEL TRAINING & TEST EVALUATION ================")
+    for label, weight in weight_configs:
+        clf = XGBClassifier(
+            n_estimators=config["n_estimators"],          # Number of boosting rounds (trees)
+            max_depth=config["max_depth"],                # Max depth per decision tree
+            learning_rate=config["learning_rate"],        # Shrinkage rate per tree
+            scale_pos_weight=weight,                      # Weight multiplier on positive class (stroke=1)
+            eval_metric=config["eval_metric"],            # Metric tracked on validation set
+            random_state=config["random_state"],            # Seed for reproducibility
+            n_jobs=-1                                     # Use available CPU cores
+        )
 
-# Plot and save the Validation Error figure (logged on X_val)
-results = model.evals_result()
-epochs = len(results["validation_0"]["error"])
-x_axis = range(0, epochs)
-plt.figure(figsize=(8, 5))
-plt.plot(x_axis, results["validation_0"]["error"], label="Validation error", color='crimson', linewidth=2)
-plt.legend()
-plt.ylabel("Error Rate")
-plt.xlabel("Number of Trees (n_estimators)")
-plt.title("Model Validation Error")
-plt.tight_layout()
-plt.savefig('Model_Validation_Error.png', dpi=300)
-plt.show(block=False)
+        # Monitor performance on validation set while keeping X_test untouched
+        clf.fit(
+            X_train,
+            y_train,
+            eval_set=[(X_val, y_val)],
+            verbose=False
+        )
 
-# Plot and save Feature Importance figure
-plt.figure(figsize=(10, 6))
-xgb.plot_importance(model)
-plt.tight_layout()
-plt.savefig('Feature_Importance.png', dpi=300)
-plt.show(block=False)
+        # Predict class labels (default 0.50 cutoff) and class-1 probabilities on test set
+        y_pred = clf.predict(X_test)
+        y_proba = clf.predict_proba(X_test)[:, 1]
+        cm = confusion_matrix(y_test, y_pred)
 
-# Plot and save ROC Curve figure (evaluated on X_test)
-fpr, tpr, thresholds = roc_curve(y_test, y_proba)
-roc_auc = auc(fpr, tpr)
-plt.figure(figsize=(8, 6))
-plt.plot(fpr, tpr, color='darkorange', lw=2, label=f'ROC curve (AUC = {roc_auc:.4f})')
-plt.plot([0, 1], [0, 1], color='navy', lw=2, linestyle='--')
-plt.xlim([0.0, 1.0])
-plt.ylim([0.0, 1.05])
-plt.xlabel('False Positive Rate', fontsize=12)
-plt.ylabel('True Positive Rate', fontsize=12)
-plt.title('Receiver Operating Characteristic (ROC) Curve', fontsize=14)
-plt.legend(loc='lower right', fontsize=11)
-plt.tight_layout()
-plt.savefig('ROC_Curve.png', dpi=300)
-plt.show(block=False)
+        # Compute requested evaluation metrics
+        acc_pct = round(accuracy_score(y_test, y_pred) * 100, 2)
+        prec = round(precision_score(y_test, y_pred, zero_division=0), 4)
+        rec = round(recall_score(y_test, y_pred, zero_division=0), 4)
+        f1 = round(f1_score(y_test, y_pred, zero_division=0), 4)
+        roc_auc = round(roc_auc_score(y_test, y_proba), 4)
+        pr_auc = round(average_precision_score(y_test, y_proba), 4)
+        fn_count = int(cm[1, 0])
+        fp_count = int(cm[0, 1])
+        tp_count = int(cm[1, 1])
+        tn_count = int(cm[0, 0])
 
-# Plot and save Confusion Matrix Heatmap figure (evaluated on X_test)
-plt.figure(figsize=(8, 6))
-sns.heatmap(cm, annot=True, fmt='d', cmap='Blues', cbar=False,
-            xticklabels=['Non-Diabetic (0)', 'Diabetic (1)'],
-            yticklabels=['Non-Diabetic (0)', 'Diabetic (1)'])
-plt.title('Confusion Matrix Heatmap', fontsize=14)
-plt.xlabel('Predicted Label', fontsize=12)
-plt.ylabel('True Label', fontsize=12)
-plt.tight_layout()
-plt.savefig('Confusion_Matrix_Heatmap.png', dpi=300)
-plt.show(block=True)
+        summary_rows.append({
+            "Model / Weight": label,
+            "scale_pos_weight": round(weight, 4),
+            "Accuracy (%)": acc_pct,
+            "Precision (Class 1)": prec,
+            "Recall (Class 1)": rec,
+            "F1-Score (Class 1)": f1,
+            "ROC-AUC": roc_auc,
+            "PR-AUC": pr_auc,
+            "False Negatives": fn_count,
+            "False Positives": fp_count,
+            "True Positives": tp_count,
+            "True Negatives": tn_count
+        })
 
-print("------  THE END   ----------")
+        trained_models[label] = clf
+        test_outputs[label] = {
+            "y_pred": y_pred,
+            "y_proba": y_proba,
+            "cm": cm
+        }
+
+        print(f"\n--- {label} | Confusion Matrix (rows=true, cols=pred) ---")
+        print(cm)
+        print(classification_report(y_test, y_pred, digits=4, zero_division=0))
+
+    metrics_df = pd.DataFrame(summary_rows)
+    metrics_df.to_csv(config["metrics_csv_path"], index=False)
+
+    print("\n================ 4. SUMMARY METRICS TABLE (TEST SET) ================")
+    print(metrics_df.to_string(index=False))
+    print(f"\nSaved metrics table to: {config['metrics_csv_path']}")
+
+    return trained_models, test_outputs, metrics_df
+
+
+# ==============================================================================
+# MODULE 5: DIAGNOSTIC & RESULT VISUALIZATIONS
+# ==============================================================================
+def generate_model_figures(trained_models, test_outputs, y_test, config):
+    """
+    Saves diagnostic and evaluation plots for the moderate-weight model:
+    - stroke_validation_error.png
+    - stroke_feature_importance.png
+    - stroke_confusion_matrix.png
+    - stroke_roc_and_pr_curves.png
+    """
+    dpi = config["dpi"]
+    moderate_label = f"Moderate (w={config['moderate_weight']})"
+    mod_model = trained_models[moderate_label]
+    mod_out = test_outputs[moderate_label]
+
+    # 1. Validation error across boosting rounds
+    evals = mod_model.evals_result()
+    val_errors = evals["validation_0"][config["eval_metric"]]
+    fig, ax = plt.subplots(figsize=(8, 5))
+    ax.plot(range(len(val_errors)), val_errors, color="crimson", linewidth=2, label="Validation Error")
+    ax.set_title(f"Validation Error Over Trees ({moderate_label})")
+    ax.set_xlabel("Number of Trees (n_estimators)")
+    ax.set_ylabel("Error Rate")
+    ax.legend()
+    plt.tight_layout()
+    plt.savefig("stroke_validation_error.png", dpi=dpi)
+    plt.close(fig)
+
+    # 2. Feature importance (split count / F-score)
+    fig, ax = plt.subplots(figsize=(10, 6))
+    xgb.plot_importance(mod_model, ax=ax, importance_type="weight", title=f"Feature Importance ({moderate_label})")
+    plt.tight_layout()
+    plt.savefig("stroke_feature_importance.png", dpi=dpi)
+    plt.close(fig)
+
+    # 3. Confusion matrix heatmap on test set
+    cm = mod_out["cm"]
+    fig, ax = plt.subplots(figsize=(7, 5))
+    sns.heatmap(
+        cm,
+        annot=True,
+        fmt="d",
+        cmap="Blues",
+        cbar=False,
+        xticklabels=["No Stroke (0)", "Stroke (1)"],
+        yticklabels=["No Stroke (0)", "Stroke (1)"],
+        ax=ax
+    )
+    ax.set_title(f"Confusion Matrix ({moderate_label})")
+    ax.set_xlabel("Predicted Label")
+    ax.set_ylabel("True Label")
+    plt.tight_layout()
+    plt.savefig("stroke_confusion_matrix.png", dpi=dpi)
+    plt.close(fig)
+
+    # 4. Side-by-side ROC and Precision-Recall curves comparing all weight settings
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+    for label, out in test_outputs.items():
+        y_proba = out["y_proba"]
+
+        fpr, tpr, _ = roc_curve(y_test, y_proba)
+        roc_val = auc(fpr, tpr)
+        axes[0].plot(fpr, tpr, lw=2, label=f"{label} (AUC={roc_val:.4f})")
+
+        prec_curve, rec_curve, _ = precision_recall_curve(y_test, y_proba)
+        pr_val = average_precision_score(y_test, y_proba)
+        axes[1].plot(rec_curve, prec_curve, lw=2, label=f"{label} (AP={pr_val:.4f})")
+
+    axes[0].plot([0, 1], [0, 1], "k--", lw=1.2)
+    axes[0].set_title("ROC Curves (Unseen Test Set)")
+    axes[0].set_xlabel("False Positive Rate")
+    axes[0].set_ylabel("True Positive Rate (Recall)")
+    axes[0].legend(loc="lower right", fontsize=9)
+
+    axes[1].set_title("Precision-Recall Curves (Unseen Test Set)")
+    axes[1].set_xlabel("Recall (Sensitivity)")
+    axes[1].set_ylabel("Precision")
+    axes[1].legend(loc="upper right", fontsize=9)
+
+    plt.tight_layout()
+    plt.savefig("stroke_roc_and_pr_curves.png", dpi=dpi)
+    plt.close(fig)
+
+
+# ==============================================================================
+# MODULE 6: MAIN EXECUTION ENTRY POINT
+# ==============================================================================
+def main():
+    config = configure_environment()
+    df = load_and_inspect_data(config["data_path"])
+    generate_eda_figures(df, dpi=config["dpi"])
+
+    X_train, X_val, X_test, y_train, y_val, y_test = preprocess_and_split(
+        df,
+        random_state=config["random_state"]
+    )
+
+    trained_models, test_outputs, _ = train_and_evaluate_models(
+        X_train, X_val, X_test,
+        y_train, y_val, y_test,
+        config
+    )
+
+    generate_model_figures(trained_models, test_outputs, y_test, config)
+    print("\nPipeline completed successfully.")
+
+
+if __name__ == "__main__":
+    main()
